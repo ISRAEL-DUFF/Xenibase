@@ -328,6 +328,10 @@ type Status struct {
 	Enabled  bool
 	// Errors counts apply and sync errors the target recorded.
 	Errors int64
+	// SourceBytes and TargetBytes are the database's size on each side:
+	// how far the copy has got, roughly (the target's indexes grow with
+	// it, and the source's size includes its dead rows).
+	SourceBytes, TargetBytes int64
 }
 
 // Caught reports whether every table finished its initial copy.
@@ -339,8 +343,9 @@ func Progress(ctx context.Context, m Move, srcDB, dstDB *pgx.Conn) (Status, erro
 	err := dstDB.QueryRow(ctx, `SELECT s.subenabled,
 		  (SELECT count(*) FROM pg_subscription_rel r WHERE r.srsubid = s.oid),
 		  (SELECT count(*) FROM pg_subscription_rel r WHERE r.srsubid = s.oid AND r.srsubstate = 'r'),
-		  COALESCE((SELECT apply_error_count + sync_error_count FROM pg_stat_subscription_stats WHERE subid = s.oid), 0)
-		FROM pg_subscription s WHERE s.subname = $1`, m.Name).Scan(&st.Enabled, &st.Tables, &st.Ready, &st.Errors)
+		  COALESCE((SELECT apply_error_count + sync_error_count FROM pg_stat_subscription_stats WHERE subid = s.oid), 0),
+		  pg_database_size(current_database())
+		FROM pg_subscription s WHERE s.subname = $1`, m.Name).Scan(&st.Enabled, &st.Tables, &st.Ready, &st.Errors, &st.TargetBytes)
 	if err != nil {
 		return st, fmt.Errorf("subscription progress: %w", err)
 	}
@@ -351,6 +356,9 @@ func Progress(ctx context.Context, m Move, srcDB, dstDB *pgx.Conn) (Status, erro
 	}
 	if lag != nil {
 		st.LagBytes = *lag
+	}
+	if err := srcDB.QueryRow(ctx, `SELECT pg_database_size(current_database())`).Scan(&st.SourceBytes); err != nil {
+		return st, fmt.Errorf("source size: %w", err)
 	}
 	return st, nil
 }
