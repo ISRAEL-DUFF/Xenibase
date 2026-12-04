@@ -323,9 +323,9 @@ function ManageRolesPanel({ p }: { p: Project }) {
     "Role management lets this project's owner create database roles: confirm with your password.",
   );
   const [err, setErr] = useState<string | null>(null);
-  const [skipped, setSkipped] = useState<{ name: string; reason: string }[]>(
-    [],
-  );
+  const [synced, setSynced] = useState<
+    { name: string; reason: string }[] | null
+  >(null);
   const toggle = async (on: boolean) => {
     setErr(null);
     try {
@@ -342,13 +342,18 @@ function ManageRolesPanel({ p }: { p: Project }) {
     setErr(null);
     try {
       const res = await api.syncManageRoles(p.id);
-      setSkipped(res.skipped ?? []);
+      setSynced(res.skipped ?? []);
       await qc.invalidateQueries({ queryKey: key });
     } catch (e) {
       setErr(errorMessage(e));
     }
   };
   const logins = mr.data?.logins ?? [];
+  // The last sync's answer, else the server's reading of the instance.
+  const skipped = synced ?? mr.data?.skipped ?? [];
+  const drift =
+    mr.data?.owner_createrole !== undefined &&
+    mr.data.owner_createrole !== mr.data.enabled;
   return (
     <Panel title="Database roles">
       <FormRow
@@ -367,7 +372,14 @@ function ManageRolesPanel({ p }: { p: Project }) {
           data-testid="manage-roles"
         />
       </FormRow>
-      {(mr.data?.enabled || logins.length > 0) && (
+      {drift && (
+        <Alert tone="warn">
+          {mr.data?.owner_createrole
+            ? "The owner role has CREATEROLE on the database, but role management is off here, so the logins it creates aren't synced and can't connect through the poolers. Turn role management on to sync them."
+            : "Role management is on here, but the owner role doesn't have CREATEROLE on the database. Turn role management off and on again to restore it."}
+        </Alert>
+      )}
+      {(mr.data?.enabled || logins.length > 0 || skipped.length > 0) && (
         <FormRow
           label="Logins the poolers accept"
           description="Created by the owner. Each gets the project's connection limit."

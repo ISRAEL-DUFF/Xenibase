@@ -416,6 +416,7 @@ var routeRules = map[string]rule{
 	"GET /api/v1/admin/users":                                            {scope: scopePlatform, action: authz.PlatformManage},
 	"PATCH /api/v1/admin/users/{user}":                                   {scope: scopePlatform, action: authz.PlatformManage},
 	"POST /api/v1/admin/users/{user}/reset-2fa":                          {scope: scopePlatform, action: authz.PlatformManage},
+	"POST /api/v1/admin/users/{user}/unlock":                             {scope: scopePlatform, action: authz.PlatformManage},
 	"GET /api/v1/admin/invitations":                                      {scope: scopePlatform, action: authz.PlatformManage},
 	"POST /api/v1/admin/invitations":                                     {scope: scopePlatform, action: authz.PlatformManage},
 	"DELETE /api/v1/admin/invitations/{invitation_id}":                   {scope: scopePlatform, action: authz.PlatformManage},

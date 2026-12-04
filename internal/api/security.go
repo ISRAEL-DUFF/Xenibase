@@ -262,6 +262,7 @@ var auditActions = map[string]string{
 	"POST /api/v1/projects/{id}/transfer":                        "project.transfer",
 	"PATCH /api/v1/admin/users/{user}":                           "admin.user.update",
 	"POST /api/v1/admin/users/{user}/reset-2fa":                  "admin.user.reset_2fa",
+	"POST /api/v1/admin/users/{user}/unlock":                     "admin.user.unlock",
 	"POST /api/v1/admin/invitations":                             "admin.invitation.create",
 	"DELETE /api/v1/admin/invitations/{invitation_id}":           "admin.invitation.revoke",
 	"PUT /api/v1/admin/settings/signup":                          "admin.settings.signup",

@@ -641,7 +641,7 @@ var specMatrix = map[authz.Action][]string{
 		"GET /api/v1/security/isolation-checks", "POST /api/v1/security/isolation-checks", "GET /api/v1/alerts",
 		"GET /api/v1/settings/alerts", "PUT /api/v1/settings/alerts", "POST /api/v1/settings/alerts/test",
 		"GET /api/v1/admin/audit", "GET /api/v1/admin/users", "PATCH /api/v1/admin/users/{user}",
-		"POST /api/v1/admin/users/{user}/reset-2fa", "GET /api/v1/admin/invitations", "POST /api/v1/admin/invitations",
+		"POST /api/v1/admin/users/{user}/reset-2fa", "POST /api/v1/admin/users/{user}/unlock", "GET /api/v1/admin/invitations", "POST /api/v1/admin/invitations",
 		"DELETE /api/v1/admin/invitations/{invitation_id}", "GET /api/v1/admin/settings/signup", "PUT /api/v1/admin/settings/signup",
 		"GET /api/v1/admin/settings/mail", "PUT /api/v1/admin/settings/mail", "POST /api/v1/admin/settings/terms",
 		// §2.4 "assign quota plans and dedicated allowances; approve dedicated requests", "suspend and reinstate", break-glass

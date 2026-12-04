@@ -17,6 +17,13 @@ SELECT p.id, p.org_id, p.name, p.db_name, p.instance_id, p.storage_state,
 FROM projects p JOIN instances i ON i.id = p.instance_id
 WHERE p.deleted_at IS NULL AND p.tier = 'shared' AND p.status = 'active';
 
+-- name: DedicatedStorageLocks :many
+-- tenant: system - storage enforcement releases dedicated projects that
+-- still carry a shared-tier state (a promotion keeps the state it had).
+SELECT id, storage_state FROM projects
+WHERE deleted_at IS NULL AND tier = 'dedicated' AND status = 'active' AND storage_state <> 'none'
+ORDER BY id;
+
 -- name: SetProjectStorageState :exec
 -- tenant: system - storage enforcement on a project it just measured.
 UPDATE projects SET storage_state = @storage_state, storage_state_at = now() WHERE id = @id;

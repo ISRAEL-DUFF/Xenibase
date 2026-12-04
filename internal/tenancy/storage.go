@@ -117,6 +117,57 @@ func (s *Service) EnforceStorage(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("project %s: %w", r.ID, err))
 		}
 	}
+	if err := s.releaseDedicated(ctx); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+// releaseDedicated lifts the shared tier's storage state from dedicated
+// projects. The limits above are the shared tier's, and a promotion
+// keeps the state the project had, so a project promoted while
+// read-only went on showing it, and one promoted while hard-locked kept
+// its logins off, with nothing to lift either. The read-only default is
+// reset on the project's current instance (where a soft lock never
+// applied, so normally a no-op), and the logins are switched back on as
+// LoginAllowed now says. The state is recorded only once both are done.
+func (s *Service) releaseDedicated(ctx context.Context) error {
+	q := store.New(s.db)
+	rows, err := q.DedicatedStorageLocks(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, r := range rows {
+		p, err := q.GetProject(ctx, r.ID)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("project %s: %w", r.ID, err))
+			continue
+		}
+		p.StorageState = StateNone
+		if stateRank[r.StorageState] >= stateRank[StateSoft] {
+			if err := s.projects.SetReadOnly(ctx, p, false, false); err != nil {
+				errs = append(errs, fmt.Errorf("project %s: read-only: %w", r.ID, err))
+				continue
+			}
+		}
+		if r.StorageState == StateHard {
+			allowed, err := s.LoginAllowed(ctx, p)
+			if err == nil {
+				err = s.projects.SetLogins(ctx, p, allowed)
+			}
+			if err != nil {
+				errs = append(errs, fmt.Errorf("project %s: logins: %w", r.ID, err))
+				continue
+			}
+		}
+		if err := q.SetProjectStorageState(ctx, store.SetProjectStorageStateParams{ID: r.ID, StorageState: StateNone}); err != nil {
+			errs = append(errs, fmt.Errorf("project %s: %w", r.ID, err))
+			continue
+		}
+		s.forgetSoft(r.ID)
+		s.log.Info("storage state", "project_id", r.ID, "from", r.StorageState, "to", StateNone, "reason", "dedicated")
+	}
 	return errors.Join(errs...)
 }
 
