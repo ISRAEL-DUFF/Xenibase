@@ -9827,7 +9827,13 @@ components:
       properties:
         enabled:
           type: boolean
-          description: The owner role has CREATEROLE.
+          description: Role management is on (the owner role should have CREATEROLE).
+        owner_createrole:
+          type: boolean
+          description: >-
+            Whether the owner role has CREATEROLE on the instance now, when it
+            could be read. It differs from enabled only when the role was
+            changed outside Xenibase.
         logins:
           type: array
           description: The owner's logins the poolers accept.
@@ -9842,7 +9848,7 @@ components:
                 format: date-time
         skipped:
           type: array
-          description: After a sync, the owner's logins that aren't synced, and why (for example not named <database>_<name>, or no SCRAM password).
+          description: The owner's logins that aren't synced, and why (for example not named <database>_<name>, no SCRAM password, or role management is off).
           items:
             type: object
             required: [name, reason]

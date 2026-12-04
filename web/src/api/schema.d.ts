@@ -6652,15 +6652,17 @@ export interface components {
             enabled: boolean;
         };
         ManageRoles: {
-            /** @description The owner role has CREATEROLE. */
+            /** @description Role management is on (the owner role should have CREATEROLE). */
             enabled: boolean;
+            /** @description Whether the owner role has CREATEROLE on the instance now, when it could be read. It differs from enabled only when the role was changed outside Xenibase. */
+            owner_createrole?: boolean;
             /** @description The owner's logins the poolers accept. */
             logins: {
                 name: string;
                 /** Format: date-time */
                 synced_at: string;
             }[];
-            /** @description After a sync, the owner's logins that aren't synced, and why (for example not named <database>_<name>, or no SCRAM password). */
+            /** @description The owner's logins that aren't synced, and why (for example not named <database>_<name>, no SCRAM password, or role management is off). */
             skipped?: {
                 name: string;
                 reason: string;

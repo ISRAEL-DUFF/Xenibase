@@ -7064,7 +7064,7 @@ type MaintenanceWindow struct {
 
 // ManageRoles defines model for ManageRoles.
 type ManageRoles struct {
-	// Enabled The owner role has CREATEROLE.
+	// Enabled Role management is on (the owner role should have CREATEROLE).
 	Enabled bool `json:"enabled"`
 
 	// Logins The owner's logins the poolers accept.
@@ -7073,7 +7073,10 @@ type ManageRoles struct {
 		SyncedAt time.Time `json:"synced_at"`
 	} `json:"logins"`
 
-	// Skipped After a sync, the owner's logins that aren't synced, and why (for example not named <database>_<name>, or no SCRAM password).
+	// OwnerCreaterole Whether the owner role has CREATEROLE on the instance now, when it could be read. It differs from enabled only when the role was changed outside Xenibase.
+	OwnerCreaterole *bool `json:"owner_createrole,omitempty"`
+
+	// Skipped The owner's logins that aren't synced, and why (for example not named <database>_<name>, no SCRAM password, or role management is off).
 	Skipped *[]struct {
 		Name   string `json:"name"`
 		Reason string `json:"reason"`
