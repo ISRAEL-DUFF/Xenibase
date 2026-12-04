@@ -3665,6 +3665,26 @@ export interface paths {
         patch: operations["updateUser"];
         trace?: never;
     };
+    "/api/v1/admin/users/{user}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear an account's failed sign-ins and lock (platform admin)
+         * @description Ends a lockout from too many failed password or code attempts, as a password reset does. Confirm who is asking out of band first: the failures may have been someone else guessing.
+         */
+        post: operations["unlockUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{user}/reset-2fa": {
         parameters: {
             query?: never;
@@ -9966,6 +9986,11 @@ export interface components {
             disabled: boolean;
             totp_enabled: boolean;
             org_count: number;
+            /**
+             * Format: date-time
+             * @description Set while sign-in is locked after too many failed attempts.
+             */
+            locked_until?: string | null;
             /** Format: date-time */
             last_active_at?: string | null;
             /** Format: date-time */
@@ -17732,6 +17757,29 @@ export interface operations {
         };
         responses: {
             /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unlockUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: components["parameters"]["UserID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlocked. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -653,6 +653,8 @@ export const api = {
     request<AdminUser>("PATCH", `/api/v1/admin/users/${id}`, b),
   resetUserTotp: (id: string) =>
     request<void>("POST", `/api/v1/admin/users/${id}/reset-2fa`),
+  unlockUser: (id: string) =>
+    request<AdminUser>("POST", `/api/v1/admin/users/${id}/unlock`),
   platformInvitations: () =>
     getJSON<S["InvitationList"]>("/api/v1/admin/invitations"),
   invitePlatform: (email: string) =>

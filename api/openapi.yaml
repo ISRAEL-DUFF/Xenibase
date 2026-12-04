@@ -5092,6 +5092,26 @@ paths:
                 $ref: "#/components/schemas/AdminUser"
         default:
           $ref: "#/components/responses/Error"
+  /api/v1/admin/users/{user}/unlock:
+    post:
+      operationId: unlockUser
+      summary: Clear an account's failed sign-ins and lock (platform admin)
+      description: >-
+        Ends a lockout from too many failed password or code attempts, as a
+        password reset does. Confirm who is asking out of band first: the
+        failures may have been someone else guessing.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      responses:
+        "200":
+          description: Unlocked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        default:
+          $ref: "#/components/responses/Error"
   /api/v1/admin/users/{user}/reset-2fa:
     post:
       operationId: resetUserTotp
@@ -16101,6 +16121,11 @@ components:
           type: boolean
         org_count:
           type: integer
+        locked_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set while sign-in is locked after too many failed attempts.
         last_active_at:
           type: string
           format: date-time

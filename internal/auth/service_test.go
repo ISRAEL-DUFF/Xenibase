@@ -196,6 +196,42 @@ func TestLockout(t *testing.T) {
 	_ = secret
 }
 
+// TestUnlock: a platform admin's unlock lets the right password in at
+// once, and the count starts again from nothing.
+func TestUnlock(t *testing.T) {
+	s, c := newService(t, auth.Config{LockoutThreshold: 2, LockoutDuration: time.Hour})
+	ctx := context.Background()
+	enr, err := s.BeginSetup(ctx, "setup-code", email, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := s.CompleteSetup(ctx, enr.Token, code(t, enr.Secret, c), nil, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Step()
+	for range 2 {
+		_, _ = s.Login(ctx, email, "wrong password!!")
+	}
+	if _, err := s.Login(ctx, email, password); !errors.Is(err, auth.ErrLocked) {
+		t.Fatalf("not locked: %v", err)
+	}
+	u, err := s.Unlock(ctx, in.Session.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.LockedUntil != nil || u.FailedLogins != 0 {
+		t.Fatalf("after unlock: locked until %v, %d failures", u.LockedUntil, u.FailedLogins)
+	}
+	if _, err := s.Login(ctx, email, password); errors.Is(err, auth.ErrLocked) {
+		t.Fatalf("still locked after unlock: %v", err)
+	}
+	// One more failure is the first of a new count, not a new lock.
+	if _, err := s.Login(ctx, email, "wrong password!!"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Fatalf("first failure after unlock: %v", err)
+	}
+}
+
 func TestWrongTOTPCountsTowardLockout(t *testing.T) {
 	s, c := newService(t, auth.Config{LockoutThreshold: 2, LockoutDuration: time.Hour})
 	ctx := context.Background()

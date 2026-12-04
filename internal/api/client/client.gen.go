@@ -4239,17 +4239,20 @@ type AdminUpdateOrgRequest struct {
 
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
-	Approved      bool                  `json:"approved"`
-	CreatedAt     time.Time             `json:"created_at"`
-	Disabled      bool                  `json:"disabled"`
-	Email         string                `json:"email"`
-	EmailVerified bool                  `json:"email_verified"`
-	Id            openapi_types.UUID    `json:"id"`
-	LastActiveAt  *time.Time            `json:"last_active_at,omitempty"`
-	Name          *string               `json:"name,omitempty"`
-	OrgCount      int                   `json:"org_count"`
-	PlatformRole  AdminUserPlatformRole `json:"platform_role"`
-	TotpEnabled   bool                  `json:"totp_enabled"`
+	Approved      bool               `json:"approved"`
+	CreatedAt     time.Time          `json:"created_at"`
+	Disabled      bool               `json:"disabled"`
+	Email         string             `json:"email"`
+	EmailVerified bool               `json:"email_verified"`
+	Id            openapi_types.UUID `json:"id"`
+	LastActiveAt  *time.Time         `json:"last_active_at,omitempty"`
+
+	// LockedUntil Set while sign-in is locked after too many failed attempts.
+	LockedUntil  *time.Time            `json:"locked_until,omitempty"`
+	Name         *string               `json:"name,omitempty"`
+	OrgCount     int                   `json:"org_count"`
+	PlatformRole AdminUserPlatformRole `json:"platform_role"`
+	TotpEnabled  bool                  `json:"totp_enabled"`
 }
 
 // AdminUserPlatformRole defines model for AdminUser.PlatformRole.
@@ -12805,6 +12808,13 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/admin/users/{user}/reset-2fa (the `ResetUserTotp` operationId).
 	ResetUserTotp(ctx context.Context, user UserID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UnlockUser Clear an account's failed sign-ins and lock (platform admin)
+	//
+	// Ends a lockout from too many failed password or code attempts, as a password reset does. Confirm who is asking out of band first: the failures may have been someone else guessing.
+	//
+	// Corresponds with POST /api/v1/admin/users/{user}/unlock (the `UnlockUser` operationId).
+	UnlockUser(ctx context.Context, user UserID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AdminOutstandingWht Deducted WHT awaiting its credit note, oldest first (format=csv exports all WHT receivable for tax filing)
 	//
 	// Corresponds with GET /api/v1/admin/wht (the `AdminOutstandingWht` operationId).
@@ -19002,6 +19012,23 @@ func (c *Client) UpdateUser(ctx context.Context, user UserID, body UpdateUserJSO
 // Corresponds with POST /api/v1/admin/users/{user}/reset-2fa (the `ResetUserTotp` operationId).
 func (c *Client) ResetUserTotp(ctx context.Context, user UserID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResetUserTotpRequest(c.Server, user)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnlockUser Clear an account's failed sign-ins and lock (platform admin)
+//
+// Ends a lockout from too many failed password or code attempts, as a password reset does. Confirm who is asking out of band first: the failures may have been someone else guessing.
+//
+// Corresponds with POST /api/v1/admin/users/{user}/unlock (the `UnlockUser` operationId).
+func (c *Client) UnlockUser(ctx context.Context, user UserID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnlockUserRequest(c.Server, user)
 	if err != nil {
 		return nil, err
 	}
@@ -31473,6 +31500,40 @@ func NewResetUserTotpRequest(server string, user UserID) (*http.Request, error) 
 	}
 
 	operationPath := fmt.Sprintf("/api/v1/admin/users/%s/reset-2fa", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnlockUserRequest constructs an http.Request for the UnlockUser method
+func NewUnlockUserRequest(server string, user UserID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "user", user, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/admin/users/%s/unlock", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -46301,6 +46362,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/admin/users/{user}/reset-2fa (the `ResetUserTotp` operationId).
 	ResetUserTotpWithResponse(ctx context.Context, user UserID, reqEditors ...RequestEditorFn) (*ResetUserTotpResponse, error)
 
+	// UnlockUserWithResponse Clear an account's failed sign-ins and lock (platform admin)
+	//
+	// Ends a lockout from too many failed password or code attempts, as a password reset does. Confirm who is asking out of band first: the failures may have been someone else guessing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/admin/users/{user}/unlock (the `UnlockUser` operationId).
+	UnlockUserWithResponse(ctx context.Context, user UserID, reqEditors ...RequestEditorFn) (*UnlockUserResponse, error)
+
 	// AdminOutstandingWhtWithResponse Deducted WHT awaiting its credit note, oldest first (format=csv exports all WHT receivable for tax filing)
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -55616,6 +55686,54 @@ func (r ResetUserTotpResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ResetUserTotpResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnlockUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminUser
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UnlockUserResponse) GetJSON200() *AdminUser {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r UnlockUserResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnlockUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnlockUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnlockUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnlockUserResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -72116,6 +72234,21 @@ func (c *ClientWithResponses) ResetUserTotpWithResponse(ctx context.Context, use
 	return ParseResetUserTotpResponse(rsp)
 }
 
+// UnlockUserWithResponse Clear an account's failed sign-ins and lock (platform admin)
+//
+// Ends a lockout from too many failed password or code attempts, as a password reset does. Confirm who is asking out of band first: the failures may have been someone else guessing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/admin/users/{user}/unlock (the `UnlockUser` operationId).
+func (c *ClientWithResponses) UnlockUserWithResponse(ctx context.Context, user UserID, reqEditors ...RequestEditorFn) (*UnlockUserResponse, error) {
+	rsp, err := c.UnlockUser(ctx, user, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnlockUserResponse(rsp)
+}
+
 // AdminOutstandingWhtWithResponse Deducted WHT awaiting its credit note, oldest first (format=csv exports all WHT receivable for tax filing)
 //
 // Returns a wrapper object for the known response body format(s).
@@ -82290,6 +82423,39 @@ func ParseResetUserTotpResponse(rsp *http.Response) (*ResetUserTotpResponse, err
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnlockUserResponse parses an HTTP response from a UnlockUserWithResponse call
+func ParseUnlockUserResponse(rsp *http.Response) (*UnlockUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnlockUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminUser
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

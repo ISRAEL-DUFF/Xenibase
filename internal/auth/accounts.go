@@ -687,6 +687,20 @@ func (s *Service) SetDisabled(ctx context.Context, id uuid.UUID, disabled bool) 
 	return u, nil
 }
 
+// Unlock clears an account's failed sign-in count and lock, as a password
+// reset does, for a platform admin who has confirmed out of band that the
+// failures were the user's own.
+func (s *Service) Unlock(ctx context.Context, id uuid.UUID) (store.User, error) {
+	q := store.New(s.db)
+	if _, err := q.GetUser(ctx, id); err != nil {
+		return store.User{}, err
+	}
+	if err := q.ResetLoginFailures(ctx, id); err != nil {
+		return store.User{}, err
+	}
+	return q.GetUser(ctx, id)
+}
+
 // ResetTOTP removes a user's authenticator and recovery codes (after the
 // platform admin has confirmed who they are out of band). Their sessions
 // end, their API tokens are revoked, and they are emailed. Platform staff enrol a new authenticator at their
