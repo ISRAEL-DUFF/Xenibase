@@ -56,7 +56,17 @@ POST /api/v1/projects/{id}/manage-roles/sync
 ```
 
 The answer lists the synced logins and, for the owner's other logins, why
-each isn't synced. Use the **session** pooler (port 5432) for `LISTEN` and
+each isn't synced. Project Settings → Compute → Database roles shows the
+same reasons whenever it opens (`GET …/manage-roles` reads them from the
+instance), and warns if the owner's `CREATEROLE` on the instance disagrees
+with the switch, as when the role was altered outside Xenibase.
+
+A login with another name, such as `app_user`, still works for direct
+connections to the instance where they are allowed, but not through the
+poolers: rename it (`ALTER ROLE app_user RENAME TO <database>_app_user`;
+a SCRAM password survives the rename) and update the app's connection string.
+
+Use the **session** pooler (port 5432) for `LISTEN` and
 other session state; the transaction pooler (6543) works for ordinary
 queries.
 

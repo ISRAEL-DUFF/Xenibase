@@ -5,6 +5,35 @@ bundle share one version (spec §11.5).
 
 ## Unreleased
 
+### Added
+- **Unlock a locked account.** A platform admin can clear the lock from too
+  many failed sign-ins (Admin → Users → **Unlock**, or `POST
+  /api/v1/admin/users/{user}/unlock`, audited as `admin.user.unlock`);
+  locked accounts are marked, and `AdminUser` has `locked_until`. Before,
+  a user whose reset email didn't arrive had to wait out the lock, up to 24
+  hours. The sign-in error now says how long is left and that a password
+  reset unlocks the account at once.
+- **Why a login isn't synced, without a sync first.** `GET
+  /api/v1/projects/{id}/manage-roles` reads the instance: `skipped` lists
+  each of the owner's logins the poolers don't accept, and why (misnamed,
+  no SCRAM password, role management off), and the new `owner_createrole`
+  says whether the owner really has `CREATEROLE`. The Database roles panel
+  shows both, and warns when the role disagrees with the switch.
+- **Copy progress in moves and promotions.** While Postgres copies the
+  tables, the replicate step logs the target's size against the source's
+  every 30 seconds, so a long copy of one big table no longer looks stuck.
+- Docs: reaching the metadata database (`docker compose exec metadata-db
+  psql -U xenibase -d xenibase`), locked accounts, and renaming a login so
+  the poolers accept it.
+
+### Fixed
+- **A project promoted to dedicated while storage-locked stayed locked.**
+  The promotion kept the shared tier's storage state, which enforcement
+  never revisits for dedicated projects: the console kept saying
+  "read-only: storage limit reached", and a project promoted while
+  hard-locked kept its logins off. The next enforcement pass now releases
+  dedicated projects: the state, the read-only default and the login lock.
+
 ## v4.2.4
 
 ### Added
