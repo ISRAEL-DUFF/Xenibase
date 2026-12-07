@@ -289,7 +289,7 @@ services:
         ipv4_address: 172.31.250.14
 
   metadata-db:
-    image: postgres:18
+    image: postgres:19
     restart: unless-stopped
     logging: *logging
     environment:
@@ -306,7 +306,7 @@ services:
       retries: 30
 
   shared-pg:
-    image: postgres:18
+    image: postgres:19
     restart: unless-stopped
     logging: *logging
     environment:
