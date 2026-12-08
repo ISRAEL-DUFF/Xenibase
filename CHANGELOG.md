@@ -25,6 +25,9 @@ bundle share one version (spec §11.5).
 - Docs: reaching the metadata database (`docker compose exec metadata-db
   psql -U xenibase -d xenibase`), locked accounts, and renaming a login so
   the poolers accept it.
+- Docs: [Changing a server's domain](docs/changing-domain.md), a runbook
+  for moving a server to a new name and handing the old one to another
+  server, without downtime for customers who switch in time.
 
 ### Fixed
 - **A project promoted to dedicated while storage-locked stayed locked.**
