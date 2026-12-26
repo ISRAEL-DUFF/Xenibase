@@ -73,9 +73,20 @@ drop once and reconnect within a second or two; pick a quiet moment.
 
    ```
    OLD {
-   	redir https://NEW{uri} permanent
+   	@page {
+   		method GET HEAD
+   		not path /api/* /healthz /readyz
+   	}
+   	redir @page https://NEW{uri} temporary
+   	reverse_proxy xenibase-server:8080
    }
    ```
+
+   Pages redirect; API calls to OLD (the CLI, API tokens, payment
+   webhooks) are still answered there. A redirect would break them: clients
+   turn a redirected POST into a GET and drop the token. Keep it
+   `temporary`: browsers remember a permanent redirect, and would skip the
+   server that gets OLD later.
 
    Caddy keeps a certificate for OLD while the redirect is there. That
    works because OLD's DNS still points here.
@@ -149,13 +160,31 @@ OLD's DNS records after step 9.
 ## The API domain
 
 If backend services are on, projects are served at `<ref>.<api-domain>`,
-and `XENIBASE_API_DOMAIN` is set in `.env`. Moving it is a separate,
-larger change:
-- wildcard DNS for the new API domain, and its DNS-01 credentials;
-- a re-run of `./enable-services.sh <new-api-domain>`
-  ([Enabling backend services](enabling-backend-services.md));
-- every project's API URL changes, and so do the OAuth callbacks customers
-  registered.
+and `XENIBASE_API_DOMAIN` is set in `.env`. Leave it alone when only the
+dashboard and database names move. When it moves too, do it after Phase 1,
+and keep the old project addresses working until the cutover:
 
-Leave the API domain alone when only the dashboard and database names
-move. Move it only when OLD's zone goes to the other server too.
+1. **DNS for the new API domain:** the wildcard A record (`*.api`) and the
+   `_acme-challenge.api` CNAME, as in
+   [Enabling backend services](enabling-backend-services.md). With acme-dns,
+   the same registration serves both domains.
+2. **Social sign-in.** Projects that use it add
+   `https://<ref>.<new-api-domain>/auth/v1/callback` at each provider first:
+   Xenibase sends the new callback as soon as the domain changes.
+3. **Keep the old domain.** Copy `caddy.d/api.caddy` to
+   `caddy.d/old-api.caddy`. In the copy, put the old domain in place of
+   `{$XENIBASE_API_DOMAIN}`, and pass requests on under the new name by
+   adding this inside `reverse_proxy`:
+
+   ```
+   header_up Host {labels.3}.<new-api-domain>
+   ```
+
+   `{labels.N}` counts the old hostname's parts from the right, from 0: the
+   project is `labels.3` in `<ref>.api.example.com`.
+4. Set `XENIBASE_API_DOMAIN` to the new domain in `.env`, then run
+   `./install.sh --no-build`.
+5. **Customers** change their project API URLs, and any file URLs they have
+   saved, before the cutover.
+6. **At the cutover,** delete `caddy.d/old-api.caddy` with the redirect
+   (step 9), and point the old wildcard record at the other server.
