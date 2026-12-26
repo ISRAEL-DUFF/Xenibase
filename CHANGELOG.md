@@ -29,6 +29,16 @@ bundle share one version (spec §11.5).
   for moving a server to a new name and handing the old one to another
   server, without downtime for customers who switch in time.
 
+### Security
+- **Built with Go 1.26.12 and golang.org/x/net 0.64.** They fix five flaws
+  the servers' HTTP code can reach: excessive CPU or memory from crafted
+  trailers, hostnames, media types and multipart headers, and a proxied
+  HTTP/2 connection pooled under the wrong host (GO-2026-7037, 7039, 7049,
+  7051, 7052).
+- Vite 8.4.6 for building the web UI and the JS SDK's tests
+  (GHSA-p4f5-76q4-ffq7, critical). The flaw is in Vite's development
+  server, which no Xenibase release runs.
+
 ### Fixed
 - **A project promoted to dedicated while storage-locked stayed locked.**
   The promotion kept the shared tier's storage state, which enforcement
