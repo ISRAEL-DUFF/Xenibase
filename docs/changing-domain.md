@@ -35,15 +35,22 @@ users just sign in again at the new address.
 
   `XENIBASE_DB_HOST` defaults to the UI domain. Platform settings →
   **Database hostname** overrides it.
+- The database may have its own name, such as `db.OLD`. It moves too:
+  wherever a step below says OLD or NEW for the database, use `db.OLD` and
+  `db.NEW`.
 
 ## Phase 1: move this server to NEW
 
-Nothing breaks during this phase: OLD keeps working as a redirect.
+OLD keeps working throughout: the dashboard redirects, and databases answer
+on both names. Step 4 restarts the poolers, so open database connections
+drop once and reconnect within a second or two; pick a quiet moment.
 
 1. **DNS.**
    - Add an A record (and AAAA, if you use IPv6) for **NEW** pointing at
      this server.
-   - Keep **OLD** pointing here too, and lower its TTL to 300 seconds.
+   - If the database has its own name, add a record for its new name too.
+   - Keep **OLD** (and the old database name) pointing here too, and lower
+     the TTL to 300 seconds.
    - Wait for the old TTL to run out before the cutover.
 
    Check the new record with `dig +short NEW`.
@@ -58,7 +65,7 @@ Nothing breaks during this phase: OLD keeps working as a redirect.
    - `install.sh` writes `XENIBASE_PUBLIC_URL` once and never updates it.
      If you don't change it, links in emails and alerts keep pointing at
      OLD.
-   - If `.env` sets `XENIBASE_DB_HOST=OLD`, change it to NEW.
+   - If `.env` sets `XENIBASE_DB_HOST`, change it to the new database name.
    - If `XENIBASE_API_DOMAIN` sits under OLD (backend services), see
      [The API domain](#the-api-domain) before changing it.
 
@@ -113,14 +120,16 @@ Nothing breaks during this phase: OLD keeps working as a redirect.
 
 ## Phase 2: cutover (only if OLD goes to another server)
 
-9. **This server.** Remove the redirect, then apply:
+9. **This server.** Remove the redirect, then restart Caddy so it stops
+   serving OLD (`install.sh` doesn't restart it for a change in `caddy.d`):
 
    ```sh
    rm caddy.d/old-domain.caddy
-   ./install.sh --no-build
+   docker compose restart caddy
    ```
 
-10. **DNS.** Point OLD's records at the other server. Wait until
+10. **DNS.** Point OLD's records, and the old database name's, at the other
+    server. Wait until
     `dig +short OLD` returns the new address.
 
 11. **The other server.** Install it with `XENIBASE_UI_DOMAIN=OLD`
