@@ -5,6 +5,8 @@ bundle share one version (spec §11.5).
 
 ## Unreleased
 
+## v4.2.5
+
 ### Added
 - **Unlock a locked account.** A platform admin can clear the lock from too
   many failed sign-ins (Admin → Users → **Unlock**, or `POST
@@ -46,6 +48,11 @@ bundle share one version (spec §11.5).
   "read-only: storage limit reached", and a project promoted while
   hard-locked kept its logins off. The next enforcement pass now releases
   dedicated projects: the state, the read-only default and the login lock.
+- Docs: the upgrade guide's "Upgrading from 4.2.4" was about moving *to*
+  4.2.4, and says so now.
+
+### Upgrading
+- Nothing to do first: no migrations and no new settings.
 
 ## v4.2.4
 
@@ -1423,12 +1430,12 @@ bundle share one version (spec §11.5).
   read such a table with the publishable key now answers `403 rls_required`
   (or `403 permission_denied`): enable row-level security on the table, or
   list it as public if anyone may read it. See `docs/upgrade.md`
-  ("Upgrading from 4.2.4").
+  ("Upgrading to 4.2.4").
 - Migration 00060 adds `instances.max_connections`. Existing instances keep
   100 until they are resized.
 - Migrations 00068 and 00069 move children an earlier transfer left behind to
   their project's organisation and add the keys; 00070 builds two indexes
-  concurrently for the retention sweep (`docs/upgrade.md`, "Upgrading from
+  concurrently for the retention sweep (`docs/upgrade.md`, "Upgrading to
   4.2.4").
 - Migration 00061 adds `edge_credentials`; migration 00062 removes SCRAM
   verifiers from finished password rotations and credential switches.
