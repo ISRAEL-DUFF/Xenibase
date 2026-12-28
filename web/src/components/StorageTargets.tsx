@@ -10,6 +10,20 @@ import { useTwoFactor } from "../lib/twofactor";
 
 type TargetRequest = components["schemas"]["StorageTargetRequest"];
 
+/** "Test only" sends the bucket and its keys: the server refuses a field the test doesn't take, such as the name. */
+export function testRequest(v: TargetRequest, targetID?: string): components["schemas"]["StorageTargetTestRequest"] {
+  return {
+    endpoint: v.endpoint,
+    region: v.region,
+    bucket: v.bucket,
+    prefix: v.prefix,
+    access_key: v.access_key,
+    secret_key: v.secret_key,
+    path_style: v.path_style,
+    target_id: targetID,
+  };
+}
+
 function TestSteps({ result }: { result: StorageTestResult }) {
   return (
     <Alert
@@ -56,7 +70,7 @@ function TargetForm({ org, target, onDone }: { org?: string; target?: StorageTar
     setBusy("test");
     setErr(null);
     try {
-      setResult(await api.testStorageTarget(org, { ...v, target_id: target?.id }));
+      setResult(await api.testStorageTarget(org, testRequest(v, target?.id)));
     } catch (e) {
       setErr(errorMessage(e));
     } finally {
