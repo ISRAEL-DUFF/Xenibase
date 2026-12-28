@@ -71,6 +71,11 @@ export function AdminUsersPage() {
                 ) : (
                   <Badge tone="ok">active</Badge>
                 )}
+                {u.locked_until && (
+                  <span className="ml-1" title={`Too many failed sign-ins; locked until ${formatDate(u.locked_until)}. A password reset also unlocks it.`}>
+                    <Badge tone="danger">locked</Badge>
+                  </span>
+                )}
               </td>
               <td className="px-3 py-2">{u.totp_enabled ? "on" : "—"}</td>
               <td className="px-3 py-2">{u.org_count}</td>
@@ -80,6 +85,19 @@ export function AdminUsersPage() {
                   {!u.approved && !u.disabled && (
                     <Button className="text-xs" variant="primary" onClick={() => act(() => api.updateUser(u.id, { approved: true }))}>
                       Approve
+                    </Button>
+                  )}
+                  {u.locked_until && (
+                    <Button
+                      className="text-xs"
+                      data-testid={`unlock-${u.email}`}
+                      onClick={() => {
+                        if (window.confirm(`Unlock ${u.email}? Only do this once you know the failed sign-ins were theirs.`)) {
+                          void act(() => api.unlockUser(u.id));
+                        }
+                      }}
+                    >
+                      Unlock
                     </Button>
                   )}
                   {u.totp_enabled && u.id !== session?.user?.id && (

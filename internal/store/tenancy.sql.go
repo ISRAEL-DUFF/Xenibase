@@ -282,6 +282,39 @@ func (q *Queries) DecideDedicatedRequest(ctx context.Context, arg DecideDedicate
 	return result.RowsAffected(), nil
 }
 
+const dedicatedStorageLocks = `-- name: DedicatedStorageLocks :many
+SELECT id, storage_state FROM projects
+WHERE deleted_at IS NULL AND tier = 'dedicated' AND status = 'active' AND storage_state <> 'none'
+ORDER BY id
+`
+
+type DedicatedStorageLocksRow struct {
+	ID           uuid.UUID
+	StorageState string
+}
+
+// tenant: system - storage enforcement releases dedicated projects that
+// still carry a shared-tier state (a promotion keeps the state it had).
+func (q *Queries) DedicatedStorageLocks(ctx context.Context) ([]DedicatedStorageLocksRow, error) {
+	rows, err := q.db.Query(ctx, dedicatedStorageLocks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DedicatedStorageLocksRow
+	for rows.Next() {
+		var i DedicatedStorageLocksRow
+		if err := rows.Scan(&i.ID, &i.StorageState); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteOrgMemberships = `-- name: DeleteOrgMemberships :exec
 DELETE FROM org_members WHERE org_id = $1
 `

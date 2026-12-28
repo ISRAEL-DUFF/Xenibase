@@ -4235,17 +4235,20 @@ type AdminUpdateOrgRequest struct {
 
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
-	Approved      bool                  `json:"approved"`
-	CreatedAt     time.Time             `json:"created_at"`
-	Disabled      bool                  `json:"disabled"`
-	Email         string                `json:"email"`
-	EmailVerified bool                  `json:"email_verified"`
-	Id            openapi_types.UUID    `json:"id"`
-	LastActiveAt  *time.Time            `json:"last_active_at,omitempty"`
-	Name          *string               `json:"name,omitempty"`
-	OrgCount      int                   `json:"org_count"`
-	PlatformRole  AdminUserPlatformRole `json:"platform_role"`
-	TotpEnabled   bool                  `json:"totp_enabled"`
+	Approved      bool               `json:"approved"`
+	CreatedAt     time.Time          `json:"created_at"`
+	Disabled      bool               `json:"disabled"`
+	Email         string             `json:"email"`
+	EmailVerified bool               `json:"email_verified"`
+	Id            openapi_types.UUID `json:"id"`
+	LastActiveAt  *time.Time         `json:"last_active_at,omitempty"`
+
+	// LockedUntil Set while sign-in is locked after too many failed attempts.
+	LockedUntil  *time.Time            `json:"locked_until,omitempty"`
+	Name         *string               `json:"name,omitempty"`
+	OrgCount     int                   `json:"org_count"`
+	PlatformRole AdminUserPlatformRole `json:"platform_role"`
+	TotpEnabled  bool                  `json:"totp_enabled"`
 }
 
 // AdminUserPlatformRole defines model for AdminUser.PlatformRole.
@@ -7057,7 +7060,7 @@ type MaintenanceWindow struct {
 
 // ManageRoles defines model for ManageRoles.
 type ManageRoles struct {
-	// Enabled The owner role has CREATEROLE.
+	// Enabled Role management is on (the owner role should have CREATEROLE).
 	Enabled bool `json:"enabled"`
 
 	// Logins The owner's logins the poolers accept.
@@ -7066,7 +7069,10 @@ type ManageRoles struct {
 		SyncedAt time.Time `json:"synced_at"`
 	} `json:"logins"`
 
-	// Skipped After a sync, the owner's logins that aren't synced, and why (for example not named <database>_<name>, or no SCRAM password).
+	// OwnerCreaterole Whether the owner role has CREATEROLE on the instance now, when it could be read. It differs from enabled only when the role was changed outside Xenibase.
+	OwnerCreaterole *bool `json:"owner_createrole,omitempty"`
+
+	// Skipped The owner's logins that aren't synced, and why (for example not named <database>_<name>, no SCRAM password, or role management is off).
 	Skipped *[]struct {
 		Name   string `json:"name"`
 		Reason string `json:"reason"`
@@ -11924,6 +11930,9 @@ type ServerInterface interface {
 	// ResetUserTotp Reset an account's two-factor authentication (platform admin, step-up auth)
 	// (POST /api/v1/admin/users/{user}/reset-2fa)
 	ResetUserTotp(w http.ResponseWriter, r *http.Request, user UserID)
+	// UnlockUser Clear an account's failed sign-ins and lock (platform admin)
+	// (POST /api/v1/admin/users/{user}/unlock)
+	UnlockUser(w http.ResponseWriter, r *http.Request, user UserID)
 	// AdminOutstandingWht Deducted WHT awaiting its credit note, oldest first (format=csv exports all WHT receivable for tax filing)
 	// (GET /api/v1/admin/wht)
 	AdminOutstandingWht(w http.ResponseWriter, r *http.Request, params AdminOutstandingWhtParams)
@@ -13532,6 +13541,12 @@ func (_ Unimplemented) UpdateUser(w http.ResponseWriter, r *http.Request, user U
 // ResetUserTotp Reset an account's two-factor authentication (platform admin, step-up auth)
 // (POST /api/v1/admin/users/{user}/reset-2fa)
 func (_ Unimplemented) ResetUserTotp(w http.ResponseWriter, r *http.Request, user UserID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnlockUser Clear an account's failed sign-ins and lock (platform admin)
+// (POST /api/v1/admin/users/{user}/unlock)
+func (_ Unimplemented) UnlockUser(w http.ResponseWriter, r *http.Request, user UserID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -18086,6 +18101,32 @@ func (siw *ServerInterfaceWrapper) ResetUserTotp(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ResetUserTotp(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlockUser operation middleware
+func (siw *ServerInterfaceWrapper) UnlockUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user UserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", chi.URLParam(r, "user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlockUser(w, r, user)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -27709,6 +27750,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/admin/users/{user}", wrapper.UpdateUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/users/{user}/unlock", wrapper.UnlockUser)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/admin/users/{user}/reset-2fa", wrapper.ResetUserTotp)

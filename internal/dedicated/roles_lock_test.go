@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -202,5 +203,54 @@ func TestSyncOwnedRolesKeepsLoginsSwitchedOff(t *testing.T) {
 	on = true
 	if got := synced(); len(got) != 0 {
 		t.Fatalf("a NOLOGIN role with the logins on is still synced: %v", got)
+	}
+}
+
+// ReportOwnedRoles reads the owner's CREATEROLE from the instance (so the
+// console can show drift from the flag) and says why each of the owner's
+// logins isn't synced, without a sync first.
+func TestReportOwnedRoles(t *testing.T) {
+	e := setupRoles(t, true)
+	ctx := context.Background()
+	good, bad := e.project.DbName+"_app", "float_app_"+e.project.DbName[2:]
+	verifier, err := crypto.SCRAMVerifier("app-password-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		c := context.Background()
+		_, _ = e.cluster.Exec(c, "DROP ROLE IF EXISTS "+provision.Ident(good))
+		_, _ = e.cluster.Exec(c, "DROP ROLE IF EXISTS "+provision.Ident(bad))
+	})
+	for _, n := range []string{good, bad} {
+		for _, q := range []string{
+			"CREATE ROLE " + provision.Ident(n) + " LOGIN PASSWORD '" + verifier + "'",
+			"GRANT " + provision.Ident(n) + " TO " + provision.Ident(e.project.OwnerRole) + " WITH ADMIN OPTION",
+		} {
+			if _, err := e.cluster.Exec(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// The owner was given CREATEROLE outside Xenibase; the flag is off.
+	if _, err := e.cluster.Exec(ctx, "ALTER ROLE "+provision.Ident(e.project.OwnerRole)+" CREATEROLE"); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := e.svc.ReportOwnedRoles(ctx, e.project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.OwnerCreateRole {
+		t.Fatal("the owner's CREATEROLE was not read")
+	}
+	if why := rep.Unsynced[good]; why != "role management is off" {
+		t.Fatalf("%s: %q", good, why)
+	}
+	if why := rep.Unsynced[bad]; !strings.HasPrefix(why, "not named "+e.project.DbName+"_") {
+		t.Fatalf("%s: %q", bad, why)
+	}
+	// Nothing was synced or changed by reading.
+	if have, err := store.New(e.db).OwnedLoginVerifiers(ctx, e.project.ID); err != nil || len(have) != 0 {
+		t.Fatalf("the report recorded logins: %v %v", have, err)
 	}
 }

@@ -166,6 +166,56 @@ func syncable(p store.Project, o ownedRole) string {
 	return ""
 }
 
+// RolesReport is how p's owner and its roles stand on the instance, read
+// without changing anything.
+type RolesReport struct {
+	// OwnerCreateRole: the owner role has CREATEROLE on the instance (it
+	// should exactly when role management is on).
+	OwnerCreateRole bool
+	// Unsynced are the owner's logins the poolers don't accept, and why.
+	Unsynced map[string]string
+}
+
+// ReportOwnedRoles reads p's owner and the logins it administers, for the
+// console: a login that isn't synced says why without a sync first.
+func (s *Service) ReportOwnedRoles(ctx context.Context, p store.Project) (RolesReport, error) {
+	rep := RolesReport{Unsynced: map[string]string{}}
+	admin, err := s.projects.AdminConn(ctx, p.InstanceID, "postgres")
+	if err != nil {
+		return rep, err
+	}
+	defer admin.Close(context.Background())
+	if err := admin.QueryRow(ctx, `SELECT rolcreaterole FROM pg_roles WHERE rolname = $1`, p.OwnerRole).Scan(&rep.OwnerCreateRole); err != nil {
+		return rep, fmt.Errorf("owner role: %w", err)
+	}
+	owned, err := ownedRoles(ctx, admin, p)
+	if err != nil {
+		return rep, err
+	}
+	have, err := store.New(s.db).OwnedLoginVerifiers(ctx, p.ID)
+	if err != nil {
+		return rep, err
+	}
+	recorded := map[string]bool{}
+	for _, h := range have {
+		recorded[h.RoleName] = true
+	}
+	for _, o := range owned {
+		if recorded[o.Name] || !o.Login {
+			continue
+		}
+		switch why := syncable(p, o); {
+		case why != "":
+			rep.Unsynced[o.Name] = why
+		case !p.ManageRoles:
+			rep.Unsynced[o.Name] = "role management is off"
+		default:
+			rep.Unsynced[o.Name] = "waiting for the next sync (every 30 seconds)"
+		}
+	}
+	return rep, nil
+}
+
 // OwnedRolesResult is what a sync found.
 type OwnedRolesResult struct {
 	// Synced are the logins the poolers accept.

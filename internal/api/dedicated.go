@@ -717,11 +717,22 @@ func (s *Server) GetProjectManageRoles(w http.ResponseWriter, r *http.Request, i
 		s.provisionError(w, "manage roles", err)
 		return
 	}
-	out, err := s.manageRolesOut(r, p, nil)
+	var unsynced map[string]string
+	var createRole *bool
+	if s.backups != nil && s.backups.Dedicated != nil && p.Tier == provision.TierDedicated && p.Status == provision.StatusActive {
+		// The instance's own view; the stored flag alone when it can't be read.
+		if rep, err := s.backups.Dedicated.ReportOwnedRoles(r.Context(), p); err != nil {
+			s.log.Warn("read the owner's roles", "project", p.ID, "err", err)
+		} else {
+			unsynced, createRole = rep.Unsynced, &rep.OwnerCreateRole
+		}
+	}
+	out, err := s.manageRolesOut(r, p, unsynced)
 	if err != nil {
 		s.internalError(w, "manage roles", err)
 		return
 	}
+	out.OwnerCreaterole = createRole
 	writeJSON(w, http.StatusOK, out)
 }
 

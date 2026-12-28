@@ -461,7 +461,12 @@ func (s *Service) copyForMove(ctx context.Context, op store.Operation, p, pt sto
 		phase(ph, &st)
 		if st.Ready != lastReady || time.Since(lastLog) > 30*time.Second {
 			lastLog, lastReady = time.Now(), st.Ready
-			return log.Info(ctx, "replicate", "%d of %d table(s) copied, %s behind", st.Ready, st.Tables, human(st.LagBytes))
+			if st.Caught() {
+				return log.Info(ctx, "replicate", "%d of %d table(s) copied, %s behind", st.Ready, st.Tables, human(st.LagBytes))
+			}
+			// Tables are copied whole, so the count alone can sit still
+			// for hours on a big one; the sizes show it moving.
+			return log.Info(ctx, "replicate", "%d of %d table(s) copied, about %s of %s so far", st.Ready, st.Tables, human(st.TargetBytes), human(st.SourceBytes))
 		}
 		return nil
 	}

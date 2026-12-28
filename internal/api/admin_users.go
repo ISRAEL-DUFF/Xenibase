@@ -20,7 +20,16 @@ func genAdminUser(u store.User, orgCount int) gen.AdminUser {
 		Id: u.ID, Email: u.Email, Name: u.Name, PlatformRole: gen.AdminUserPlatformRole(u.PlatformRole),
 		EmailVerified: u.EmailVerifiedAt != nil, Approved: u.ApprovedAt != nil, Disabled: u.DisabledAt != nil,
 		TotpEnabled: len(u.TotpSecret) > 0, OrgCount: orgCount, LastActiveAt: u.LastActiveAt, CreatedAt: u.CreatedAt,
+		LockedUntil: lockedUntil(u.LockedUntil),
 	}
+}
+
+// lockedUntil is the lock's end while it holds.
+func lockedUntil(t *time.Time) *time.Time {
+	if t == nil || !t.After(time.Now()) {
+		return nil
+	}
+	return t
 }
 
 // ListUsers implements GET /api/v1/admin/users.
@@ -35,7 +44,8 @@ func (s *Server) ListUsers(w http.ResponseWriter, r *http.Request, p gen.ListUse
 	out := gen.UserList{Items: make([]gen.AdminUser, 0, len(rows))}
 	for _, row := range rows {
 		u := store.User{ID: row.ID, Email: row.Email, Name: row.Name, PlatformRole: row.PlatformRole, EmailVerifiedAt: row.EmailVerifiedAt,
-			ApprovedAt: row.ApprovedAt, DisabledAt: row.DisabledAt, TotpSecret: row.TotpSecret, LastActiveAt: row.LastActiveAt, CreatedAt: row.CreatedAt}
+			ApprovedAt: row.ApprovedAt, DisabledAt: row.DisabledAt, TotpSecret: row.TotpSecret, LastActiveAt: row.LastActiveAt, CreatedAt: row.CreatedAt,
+			LockedUntil: row.LockedUntil}
 		out.Items = append(out.Items, genAdminUser(u, int(row.OrgCount)))
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -101,6 +111,21 @@ func (s *Server) UpdateUser(w http.ResponseWriter, r *http.Request, user gen.Use
 				return
 			}
 		}
+	}
+	writeJSON(w, http.StatusOK, genAdminUser(u, 0))
+}
+
+// UnlockUser implements POST /api/v1/admin/users/{user}/unlock.
+func (s *Server) UnlockUser(w http.ResponseWriter, r *http.Request, user gen.UserID) {
+	auditFrom(r.Context()).target("user", user.String())
+	u, err := s.auth.Unlock(r.Context(), user)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "no such user")
+		return
+	}
+	if err != nil {
+		s.internalError(w, "unlock user", err)
+		return
 	}
 	writeJSON(w, http.StatusOK, genAdminUser(u, 0))
 }

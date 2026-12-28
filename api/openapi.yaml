@@ -5092,6 +5092,26 @@ paths:
                 $ref: "#/components/schemas/AdminUser"
         default:
           $ref: "#/components/responses/Error"
+  /api/v1/admin/users/{user}/unlock:
+    post:
+      operationId: unlockUser
+      summary: Clear an account's failed sign-ins and lock (platform admin)
+      description: >-
+        Ends a lockout from too many failed password or code attempts, as a
+        password reset does. Confirm who is asking out of band first: the
+        failures may have been someone else guessing.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/UserID"
+      responses:
+        "200":
+          description: Unlocked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        default:
+          $ref: "#/components/responses/Error"
   /api/v1/admin/users/{user}/reset-2fa:
     post:
       operationId: resetUserTotp
@@ -9807,7 +9827,13 @@ components:
       properties:
         enabled:
           type: boolean
-          description: The owner role has CREATEROLE.
+          description: Role management is on (the owner role should have CREATEROLE).
+        owner_createrole:
+          type: boolean
+          description: >-
+            Whether the owner role has CREATEROLE on the instance now, when it
+            could be read. It differs from enabled only when the role was
+            changed outside Xenibase.
         logins:
           type: array
           description: The owner's logins the poolers accept.
@@ -9822,7 +9848,7 @@ components:
                 format: date-time
         skipped:
           type: array
-          description: After a sync, the owner's logins that aren't synced, and why (for example not named <database>_<name>, or no SCRAM password).
+          description: The owner's logins that aren't synced, and why (for example not named <database>_<name>, no SCRAM password, or role management is off).
           items:
             type: object
             required: [name, reason]
@@ -16101,6 +16127,11 @@ components:
           type: boolean
         org_count:
           type: integer
+        locked_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set while sign-in is locked after too many failed attempts.
         last_active_at:
           type: string
           format: date-time

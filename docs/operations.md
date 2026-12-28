@@ -237,7 +237,36 @@ the last one. Each change is written to the platform audit log as done on the
 server. Anyone who can run these commands already controls the database, so
 guard that access like the master key.
 
-As platform admin you manage accounts (Users: approve, disable, reset
+### Locked accounts
+
+Five wrong passwords or codes in a row lock an account for 15 minutes,
+doubling with each further failure up to 24 hours; attempts while locked
+don't count. A password reset unlocks the account at once, and the sign-in
+error says so. When reset email doesn't arrive, a platform admin unlocks it
+from Admin → Users, where locked accounts are marked **locked**, with
+**Unlock** (`POST /api/v1/admin/users/{user}/unlock`, audited as
+`admin.user.unlock`). Check who is asking first: the failures may have been
+someone else guessing the password.
+
+### The metadata database
+
+Xenibase keeps its own state (users, organisations, projects, operations)
+in the `metadata-db` service. To query it on the server:
+
+```sh
+docker compose exec metadata-db psql -U xenibase -d xenibase
+```
+
+For example, the accounts with failed sign-ins:
+
+```sql
+SELECT email, failed_logins, locked_until FROM users WHERE failed_logins > 0;
+```
+
+Read freely; change rows only as a runbook says to, since the server
+assumes the invariants its own writes keep.
+
+As platform admin you manage accounts (Users: approve, disable, unlock, reset
 two-factor after checking who they are), email, sign-up, and the terms.
 You do not see into other people's organisations through the UI. The
 audit logs are per project, per organisation (Audit log), and for the
@@ -304,6 +333,15 @@ Shared-tier projects are measured every minute:
   cannot log in. The console and table browser still work; delete data
   there, then **Reclaim space** (Project Settings → Database) to give the
   space back.
+
+The locks are the shared tier's: a project promoted to dedicated while
+locked is released at the next check (its read-only default and login lock
+lifted), as its instance has its own disk.
+
+When the project is read-only, writes fail with Postgres's own `cannot
+execute INSERT in a read-only transaction` (SQLSTATE `25006`). Xenibase
+can't reword it, as Postgres raises it; apps that want a friendlier message
+can catch that code.
 
 Projects at 90% or over are measured on every check (every minute), not
 only from the 5-minute size sample, so one that keeps writing is locked

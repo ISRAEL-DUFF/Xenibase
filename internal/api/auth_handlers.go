@@ -43,6 +43,20 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any, optional bool) bo
 	return true
 }
 
+// lockWait says how long a lock has left, roughly.
+func lockWait(d time.Duration) string {
+	switch {
+	case d <= time.Minute:
+		return "in a minute"
+	case d < time.Hour:
+		return "in " + strconv.Itoa(int(math.Ceil(d.Minutes()))) + " minutes"
+	case d < 2*time.Hour:
+		return "in about an hour"
+	default:
+		return "in about " + strconv.Itoa(int(math.Round(d.Hours()))) + " hours"
+	}
+}
+
 // authError maps auth errors to responses; safe messages pass through.
 func (s *Server) authError(w http.ResponseWriter, what string, err error) {
 	switch {
@@ -50,10 +64,13 @@ func (s *Server) authError(w http.ResponseWriter, what string, err error) {
 		w.Header().Set("Retry-After", "60")
 		writeError(w, http.StatusTooManyRequests, "rate_limited", err.Error())
 	case errors.Is(err, auth.ErrLocked):
+		msg := "too many failed attempts; try again later"
 		if until, ok := auth.LockedUntil(err); ok {
 			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(time.Until(until).Seconds())))))
+			msg = "too many failed attempts; try again " + lockWait(time.Until(until))
 		}
-		writeError(w, http.StatusTooManyRequests, "locked", err.Error())
+		// A reset is the way back in that doesn't wait: it clears the lock.
+		writeError(w, http.StatusTooManyRequests, "locked", msg+", or reset your password to unlock the account now")
 	case errors.Is(err, auth.ErrInvalidCredentials):
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", err.Error())
 	case errors.Is(err, auth.ErrChallengeExpired):
