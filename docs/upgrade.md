@@ -361,7 +361,7 @@ below say what each version changed.
 - Upgrade xenibase-edge with xenibase-server: the cache, render workers and
   heartbeats need this release on both.
 
-## Upgrading from 4.2.4
+## Upgrading to 4.2.4
 
 - **Old and new servers side by side**: a xenibase-server that finds the
   metadata database migrated by a newer release while it runs (checked
@@ -377,7 +377,7 @@ below say what each version changed.
   transfer. Rows an earlier transfer left under the old organisation are
   moved to the project's first. 00068 adds the keys without scanning;
   00069 checks the existing rows without blocking writes. Both are quick at
-  the sizes these tables have. A 4.2.4 server still running during the
+  the sizes these tables have. An older server still running during the
   upgrade can't transfer a project (the transfer fails and changes nothing)
   until it is replaced.
 - **Retention** (migration 00070, two indexes built concurrently): reaped
@@ -442,6 +442,13 @@ below say what each version changed.
   version 8, applied within minutes of the upgrade). Apps sign a new URL.
 - **A project with stored files can't be moved to another region**; delete
   its files first ([regions](regions.md#projects-and-regions)).
+
+## Upgrading from 4.2.4 to 4.2.5
+
+Nothing to do first: 4.2.5 has no migrations and no new settings. Upgrade
+as [above](#upgrade-the-bundle-the-control-node). [Remote
+nodes](#remote-nodes) can follow in any order, before or after: a patch
+version works with either server.
 
 ## Rolling back
 
