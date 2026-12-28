@@ -182,8 +182,24 @@ and keep the old project addresses working until the cutover:
 
    `{labels.N}` counts the old hostname's parts from the right, from 0: the
    project is `labels.3` in `<ref>.api.example.com`.
-4. Set `XENIBASE_API_DOMAIN` to the new domain in `.env`, then run
-   `./install.sh --no-build`.
+4. **Switch.** Check the new Caddy files first, without restarting anything:
+
+   ```sh
+   docker compose exec -T -e XENIBASE_API_DOMAIN=<new-api-domain> caddy \
+     caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile
+   ```
+
+   Once it says `Valid configuration`, set `XENIBASE_API_DOMAIN` to the new
+   domain in `.env` and apply it:
+
+   ```sh
+   docker compose up -d --no-build --wait
+   ```
+
+   This restarts Caddy, xenibase-server and xenibase-edge. It leaves the
+   poolers alone, so database connections stay open; `install.sh` would
+   restart them. Then check that a project answers on both domains:
+   `https://<ref>.<domain>/data/v1/` says `key_required`.
 5. **Customers** change their project API URLs, and any file URLs they have
    saved, before the cutover.
 6. **At the cutover,** delete `caddy.d/old-api.caddy` with the redirect
